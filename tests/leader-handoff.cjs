@@ -11,7 +11,8 @@ async function main() {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'leader-takeover-'))
   try {
     process.env.DSH_HOME = root
-    const profile = process.env.DSH_PROFILE_DIR
+    const profile = process.env.DSH_PROFILE_DIR || path.resolve(__dirname, '..')
+    process.env.DSH_PROFILE_DIR = profile
     const entry = path.resolve(__dirname, '..', 'index.js')
     // 测试也须从本地包解析依赖，避免市场版的依赖掩盖部署遗漏。
     const schema = createRequire(entry).resolve('@deepseek-ai/schemastery')

@@ -4,5 +4,7 @@ node_modules/
 *.log
 *.tmp
 coverage/
+__pycache__/
+*.pyc
 # 原包附带的上游发布、账号和历史本机验证笔记不纳入维护版仓库。
 docs/
