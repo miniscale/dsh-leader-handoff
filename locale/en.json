@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Session handoff with Leader continuity",
+    "description": "Automatic session handoff before long sessions degrade: migrates subagents and unfinished tasks, lets you pick or inherit the next model and preset, and adds /handoff, token-aware thresholds and searchable transcripts."
+  }
+}

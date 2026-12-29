@@ -1,0 +1,65 @@
+{
+  "name": "@local/leader-handoff",
+  "private": true,
+  "version": "0.12.6-local.1",
+  "description": "Automatic session handoff for DeepSeek Harness before long sessions degrade: migrates subagents and unfinished tasks to a fresh Session, lets you pick or inherit the next model and agent preset, adds a /handoff command, token-aware pressure thresholds, a live usage ring, and a searchable transcript.",
+  "type": "module",
+  "license": "MIT",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "handoff",
+    "session",
+    "context-pressure",
+    "continuity"
+  ],
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "assets/screenshots/*.png",
+    "screenshots.json",
+    "docs/*.md",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-settings"
+      ]
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/BlueOcean3214/dsh-handoff-session.git"
+  },
+  "homepage": "https://github.com/BlueOcean3214/dsh-handoff-session#readme",
+  "bugs": {
+    "url": "https://github.com/BlueOcean3214/dsh-handoff-session/issues"
+  },
+  "dependencies": {
+    "@deepseek-ai/schemastery": "3.19.0"
+  }
+}

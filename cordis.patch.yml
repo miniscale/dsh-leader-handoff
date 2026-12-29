@@ -1,0 +1,69 @@
+- insert:
+    - id: session-handoff-local
+      name: '@local/leader-handoff'
+      config:
+        # Pressure is reassessed on every request. Turn/step thresholds are
+        # absolute session counters; context thresholds are ratios (0..1).
+        # These threshold fields are editable in the DSH plugin settings form
+        # and take effect on the next evaluation (no plugin reload needed).
+        turnsWatch: 10
+        turnsSoft: 20
+        turnsUrgent: 30
+        stepsWatch: 250
+        stepsSoft: 500
+        stepsUrgent: 900
+        contextWatch: 0.40
+        contextSoft: 0.60
+        contextUrgent: 0.85
+        # Absolute token thresholds work alongside the ratio thresholds, so a
+        # large-window model still hands off before quality degrades.
+        contextTokensWatch: 480000
+        contextTokensSoft: 1000000
+        contextTokensUrgent: 1600000
+        # Raise the effective context ratio when the prompt cache is cold.
+        coldCacheBoost: 0.5
+        # Next-Session model catalog refresh interval in ms. 0 = startup read only.
+        modelRefreshMs: 300000
+        # Advanced profile-only display options (not in the plugin settings
+        # form or the health panel). Dock percentage: auto = only from watch
+        # upward; otherwise always or never. When showContext is false the
+        # dock percentage is hidden too.
+        percentDisplay: auto
+        # Advanced profile-only: show the turns / steps / context rows in the
+        # health panel. There is no per-device display override any more.
+        showTurns: true
+        showSteps: true
+        showContext: true
+        # Where handoff documents are written, relative to the session cwd.
+        handoffDir: .dsh/handoffs
+        # Language for the generated document and the new-session prompt.
+        language: zh
+        # Wording of the "hand off now" request put into the composer. Empty =
+        # built-in wording. Placeholders: {level} {pct} {turn} {step}.
+        # The Client panel can also override this per device from its editor.
+        handoffPrompt: ''
+        # End the old turn right after a successful handoff.
+        concludeTurn: true
+        # Automatic handoff policy. false = never hand off by itself; only
+        # manual /handoff or the panel's "现在交接" button triggers a handoff.
+        autoHandoff: true
+        # Let the Client half switch to the fresh Session automatically.
+        autoOpenNewSession: true
+        # Also export a searchable transcript sidecar next to the handoff doc.
+        transcript: true
+        # Hard cap on the transcript size; the middle is elided when exceeded.
+        transcriptMaxChars: 120000
+        # Include model reasoning blocks (usually noisy; default off).
+        transcriptReasoning: false
+        # Include tool call arguments and tool results (the useful evidence).
+        transcriptToolOutput: true
+        # Snapshot the session's subagents at handoff time: off = ignore them,
+        # keep = document only, interrupt = also stop the ones still running.
+        subagents: interrupt
+        # Append a self-contained resume prompt per unfinished subagent so the
+        # fresh Session can respawn it with its own `subagent` tool.
+        subagentTakeover: true
+        # How many direct children are documented in detail (0..50).
+        subagentMaxItems: 8
+        # Per-field character cap for a subagent's task/progress excerpt.
+        subagentChars: 900
