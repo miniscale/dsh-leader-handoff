@@ -2,9 +2,9 @@
   "name": "@local/leader-handoff",
   "private": true,
   "scripts": {
-    "test": "node --check index.js && node --check client.js && node tests/leader-handoff.cjs"
+    "test": "node --check index.js && node --check client.js && node tests/leader-handoff.cjs && node --test tests/handoff-navigation.cjs"
   },
-  "version": "0.12.6-local.1",
+  "version": "0.12.6-local.2",
   "description": "Automatic session handoff for DeepSeek Harness before long sessions degrade: migrates subagents and unfinished tasks to a fresh Session, lets you pick or inherit the next model and agent preset, adds a /handoff command, token-aware pressure thresholds, a live usage ring, and a searchable transcript.",
   "type": "module",
   "license": "MIT",

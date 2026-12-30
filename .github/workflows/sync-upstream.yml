@@ -48,6 +48,7 @@ jobs:
           node --check index.js
           node --check client.js
           node tests/leader-handoff.cjs
+          node --test tests/handoff-navigation.cjs
 
   publish:
     needs: prepare

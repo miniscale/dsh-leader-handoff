@@ -1,5 +1,6 @@
 /**
  * Session Handoff — Client half.
+ * 只有确定送达的实时交接才可自动跳转；已创建但发送结果不明时仍允许手动打开。
  *
  * A compact status strip in the composer dock. It reads the host-owned
  * `sessionHandoffPressure` projection (wired by index.js) and explains, in
@@ -74,6 +75,8 @@ window.__ModuleLoader__.load({
         handoff: '交接中…',
         done: '已交接',
         doneDesc: '本会话已完成交接，新会话已就绪。',
+        created: '已创建新会话',
+        unconfirmed: '交接时未确认续接消息送达，请打开新会话查看。',
         openNew: '打开新会话',
         autoOpened: '已自动切换到新会话',
         sent: '已发送交接指令',
@@ -164,6 +167,8 @@ window.__ModuleLoader__.load({
         handoff: 'Handing off…',
         done: 'Handed off',
         doneDesc: 'This conversation handed off and the new session is ready.',
+        created: 'New session created',
+        unconfirmed: 'Delivery was not confirmed during handoff. Open the new session to check.',
         openNew: 'Open new session',
         autoOpened: 'Switched to the new session',
         sent: 'Handoff request sent',
@@ -907,7 +912,7 @@ window.__ModuleLoader__.load({
       React.useEffect(() => {
         const id = view?.newSessionId
         if (typeof id !== 'string' || id === '') return undefined
-        if (view?.autoOpenNewSession === false) return undefined
+        if (view?.handoffSucceeded !== true || view.autoOpenNewSession === false) return undefined
         const api = getUiWorkspace?.()
         if (typeof api?.openSession !== 'function') return undefined
         const key = `${String(sessionId)}:${id}`
@@ -935,7 +940,7 @@ window.__ModuleLoader__.load({
           }
         }, 350)
         return undefined
-      }, [getSessions, getUiWorkspace, sessionId, view?.newSessionId, view?.autoOpenNewSession])
+      }, [getSessions, getUiWorkspace, sessionId, view?.newSessionId, view?.handoffSucceeded, view?.autoOpenNewSession])
 
       React.useEffect(() => {
         if (!sent || view?.handoffPending === true || view?.handoffSucceeded === true) return undefined
@@ -974,17 +979,20 @@ window.__ModuleLoader__.load({
             : level !== 'low'
       )
       const succeeded = view?.handoffSucceeded === true
-      const pending = view?.handoffPending === true || sent
-      const accent = succeeded ? LEVEL_COLOR.low : LEVEL_COLOR[level] ?? LEVEL_COLOR.low
-      const canOpen = succeeded && typeof view?.newSessionId === 'string' && view.newSessionId !== ''
-      const statusLabel = succeeded ? t('done') : pending ? t('handoff') : levelLabel(t, level)
+      const unconfirmed = view?.handoffDeliveryUnconfirmed === true
+      const canOpen = (succeeded || unconfirmed) && typeof view?.newSessionId === 'string' && view.newSessionId !== ''
+      const pending = view?.handoffPending === true || (sent && !canOpen)
+      const accent = succeeded ? LEVEL_COLOR.low : unconfirmed ? LEVEL_COLOR.recommended : LEVEL_COLOR[level] ?? LEVEL_COLOR.low
+      const statusLabel = succeeded ? t('done') : unconfirmed ? t('created') : pending ? t('handoff') : levelLabel(t, level)
+      const statusDetail = succeeded ? t('doneDesc') : unconfirmed ? t('unconfirmed') : levelDesc(t, level)
+      const openHint = canOpen ? `${t('openNew')} · ${view.newSessionId}${unconfirmed ? ' · ' + statusDetail : ''}` : undefined
       // The pip mirrors the popover dot so the collapsed strip carries the same
       // signal without needing a word: green = healthy, blue = watch,
       // amber = recommended, red = urgent.
-      const pipLevel = succeeded ? 'done' : pending ? 'pending' : level
+      const pipLevel = succeeded ? 'done' : unconfirmed ? 'recommended' : pending ? 'pending' : level
       const pipColor = succeeded
         ? LEVEL_COLOR.low
-        : pending
+        : pending || unconfirmed
           ? LEVEL_COLOR.recommended
           : LEVEL_COLOR[level] ?? LEVEL_COLOR.low
 
@@ -1019,7 +1027,7 @@ window.__ModuleLoader__.load({
       }, [defaultPrompt])
 
       const requestHandoff = React.useCallback(() => {
-        if (inputActions === undefined || succeeded) return
+        if (inputActions === undefined || succeeded || canOpen) return
         let prompt = activePrompt
           .replaceAll('{pct}', pct(ratio))
           .replaceAll('{turn}', String(turn))
@@ -1037,7 +1045,7 @@ window.__ModuleLoader__.load({
         inputActions.submit()
         setSent(true)
         setOpen(false)
-      }, [activePrompt, inputActions, level, model, models, preset, presets, ratio, step, succeeded, t, turn])
+      }, [activePrompt, canOpen, inputActions, level, model, models, preset, presets, ratio, step, succeeded, t, turn])
 
       const openNewSession = React.useCallback(() => {
         const id = view?.newSessionId
@@ -1205,7 +1213,7 @@ window.__ModuleLoader__.load({
                 'div',
                 { className: 'dsh-handoff-status-copy' },
                 h('strong', null, statusLabel),
-                h('p', null, succeeded ? t('doneDesc') : levelDesc(t, level)),
+                h('p', null, statusDetail),
               ),
             ),
             metrics.length > 0 &&
@@ -1354,7 +1362,7 @@ window.__ModuleLoader__.load({
                   className: 'dsh-handoff-button dsh-handoff-button-primary',
                   onClick: canOpen ? openNewSession : requestHandoff,
                   disabled: canOpen ? false : inputActions === undefined || succeeded || pending,
-                  title: inputActions === undefined ? t('unavailable') : undefined,
+                  title: canOpen ? openHint : inputActions === undefined ? t('unavailable') : undefined,
                 },
                 canOpen ? t('openNew') : succeeded ? t('done') : pending ? t('handoff') : level === 'low' ? t('early') : t('now'),
               ),
@@ -1365,15 +1373,15 @@ window.__ModuleLoader__.load({
           {
             type: 'button',
             className: 'dsh-handoff-bar',
-            'data-level': succeeded ? 'done' : pending ? 'pending' : level,
+            'data-level': pipLevel,
             'aria-expanded': open ? 'true' : 'false',
             'aria-label': canOpen
-              ? t('openNew')
+              ? unconfirmed ? `${t('openNew')} · ${statusDetail}` : t('openNew')
               : barMeta === ''
                 ? t('title')
                 : `${t('title')} · ${barMeta}`,
             title: canOpen
-              ? `${t('openNew')} · ${view.newSessionId}`
+              ? openHint
               : barMeta === ''
                 ? levelLabel(t, level)
                 : `${levelLabel(t, level)} · ${barMeta}`,

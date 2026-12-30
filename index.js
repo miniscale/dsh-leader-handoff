@@ -9,6 +9,7 @@
  *  3. exposes `session_handoff`, which writes a durable Markdown handoff,
  *     opens a fresh Session in the same working directory, sends it a
  *     self-contained continuation prompt, and ends the old turn.
+ * 交接导航从宿主的原生、PTC 子调用和命令事件重建；创建目标与确认送达是两个状态。
  *
  * The Host half also wires the projection to the Client half (`client.js`), a
  * status strip in the composer dock that explains the current pressure and
@@ -343,6 +344,8 @@ function pressureText(state, assessment, config) {
     lines.push('handoff: already completed in this session; do not call session_handoff again.')
   } else if (state.handoffPending.length > 0) {
     lines.push('handoff: a session_handoff call is already pending; do not start another.')
+  } else if (state.newSessionId) {
+    lines.push('handoff: a new Session exists but delivery was not confirmed. Check it before retrying; do not create another automatically.')
   } else if (assessment.level === 'urgent') {
     lines.push('handoff: urgent — finish the current atomic action, then call session_handoff before starting anything new.')
   } else if (assessment.level === 'recommended') {
@@ -1751,6 +1754,47 @@ function readPressureState(handle, projections, session) {
   return undefined
 }
 
+/** 各通道只匹配自己的交接编号；外层 run_code 的成败不能代替嵌套工具的结果。 */
+function foldHandoff(state, event) {
+  // 分叉会话继承旧事件，但不能把原会话的跳转目标当作自己的。
+  if (event.seq < state.inheritedEventCount) return state
+  const data = event.data
+  if (!data) return state
+  const ptc = event.type === 'tool/ptc-dispatch-start' || event.type === 'tool/ptc-dispatch'
+  const command = event.type === 'command/run' || event.type === 'command/done'
+  const start = event.type === 'tool/call' || event.type === 'tool/ptc-dispatch-start' || event.type === 'command/run'
+  if ((start || ptc) && data.name !== (command ? 'handoff' : TOOL_NAME)) return state
+  const id = ptc ? data.subCallId : command ? data.commandId : data.message?.toolCallId ?? data.callId
+  if (typeof id !== 'string' || !id) return state
+  const key = (ptc ? 'ptc:' : command ? 'cmd:' : 'tool:') + id
+  const pending = state.handoffPending
+  if (start) {
+    if (pending.includes(key)) return state
+    return { ...state, handoffPending: [...pending, key].slice(-8) }
+  }
+  // PTC 的完成记录自带工具名，可独立回放；普通结果和命令结果必须有匹配的开始记录。
+  const tracked = pending.includes(key)
+  if (!tracked && !ptc) return state
+  const cleared = tracked ? { ...state, handoffPending: pending.filter(item => item !== key) } : state
+  const failed = command ? data.kind !== 'success' : data.error != null || data.isError === true || data.message?.isError === true
+  const content = ptc ? data.content : data.message?.content
+  const text = command ? data.text : data.error?.reason ?? content?.[0]?.text
+  let target
+  if (failed) {
+    // 旧版超时后只留下插件自己的“已创建、发送失败”错误。仅恢复手动入口，不宣称送达。
+    if (typeof text === 'string') target = /^(?:Error: )?The fresh Session ([A-Za-z0-9_-]+) was created, but the continuation prompt was rejected:/.exec(text)?.[1]
+  } else {
+    target = data.meta?.newSessionId
+    // /handoff 只记录命令返回文本。只识别本插件固定的成功头两行，不解析用户输入或外层输出。
+    if (target == null && typeof text === 'string') {
+      target = /^Handoff (?:complete\. A fresh Session is running\.|already completed for this Session\.)\r?\n- New Session: ([A-Za-z0-9_-]+)(?:\r?\n|$)/.exec(text)?.[1]
+    }
+  }
+  if (typeof target !== 'string' || !/^[A-Za-z0-9_-]+$/.test(target) || target === state.sourceSessionId) return cleared
+  if (failed && state.handoffSucceeded && state.newSessionId === target) return cleared
+  return { ...cleared, handoffSucceeded: !failed, newSessionId: target, handoffAt: event.time ?? 0 }
+}
+
 /** Register the pressure projection. */
 function registerProjection(ctx, config, getPresets, getModels) {
   const projections = serviceOf(ctx, 'sessionProjections')
@@ -1758,9 +1802,11 @@ function registerProjection(ctx, config, getPresets, getModels) {
     ctx.logger?.warn?.('session-handoff: this DSH build exposes no sessionProjections service; pressure metrics and the panel status stay empty until it returns')
     return undefined
   }
+  // 升级后重放历史只恢复导航入口，不能自动把正在回看旧会话的用户带走。
+  const registeredAt = Date.now()
   return projections.register({
     key: PROJECTION_KEY,
-    stateVersion: 4,
+    stateVersion: 5,
     stateSchema: { parse: (value) => value },
     wire: {
       viewSchema: { parse: (value) => value },
@@ -1818,14 +1864,18 @@ function registerProjection(ctx, config, getPresets, getModels) {
             : Boolean(state.handoffPending),
           handoffSucceeded: state.handoffSucceeded,
           newSessionId: state.newSessionId ?? null,
-          autoOpenNewSession: config.autoOpenNewSession,
+          handoffDeliveryUnconfirmed: Boolean(state.newSessionId && !state.handoffSucceeded),
+          autoOpenNewSession: config.autoOpenNewSession && state.handoffSucceeded && state.handoffAt >= registeredAt,
           handoffPrompt: config.handoffPrompt,
           presets: typeof getPresets === 'function' ? getPresets() : [],
           models: typeof getModels === 'function' ? getModels() : [],
         }
       },
     },
-    init: () => ({
+    init: (header, inheritedEventCount = 0) => ({
+      sourceSessionId: header?.id ?? null,
+      inheritedEventCount,
+      handoffAt: 0,
       turn: 0,
       step: 0,
       contextWindow: 0,
@@ -1869,29 +1919,13 @@ function registerProjection(ctx, config, getPresets, getModels) {
             cacheReadTokens: state.cacheReadTokens + cacheRead,
           }
         }
-        case 'tool/call': {
-          if (event.data?.name !== TOOL_NAME) return state
-          const callId = String(event.data.callId)
-          const pending = Array.isArray(state.handoffPending) ? state.handoffPending : []
-          return {
-            ...state,
-            handoffPending: [...pending.filter((id) => id !== callId), callId].slice(-8),
-          }
-        }
-        case 'tool/result': {
-          const callId = String(event.data?.message?.toolCallId ?? event.data?.callId ?? '')
-          const pending = Array.isArray(state.handoffPending) ? state.handoffPending : []
-          if (!pending.includes(callId)) return state
-          const handoffPending = pending.filter((id) => id !== callId)
-          if (event.data?.error !== undefined) return { ...state, handoffPending }
-          const newSessionId = event.data?.meta?.newSessionId
-          return {
-            ...state,
-            handoffPending,
-            handoffSucceeded: true,
-            ...(typeof newSessionId === 'string' && newSessionId !== '' ? { newSessionId } : {}),
-          }
-        }
+        case 'tool/call':
+        case 'tool/result':
+        case 'tool/ptc-dispatch-start':
+        case 'tool/ptc-dispatch':
+        case 'command/run':
+        case 'command/done':
+          return foldHandoff(state, event)
         default:
           return state
       }
