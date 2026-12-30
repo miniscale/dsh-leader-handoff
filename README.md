@@ -2,6 +2,12 @@
 
 基于 [dsh-handoff-session 0.12.6](https://github.com/BlueOcean3214/dsh-handoff-session) 的本地维护版，需搭配 dsh-leader 使用。与原版使用同一个工具、设置入口和 `/handoff` 命令，只启用其中一个版本。
 
+## 安装和更新来源
+
+- 维护仓库及问题反馈：[miniscale/dsh-leader-handoff](https://github.com/miniscale/dsh-leader-handoff)。安装来源使用该仓库的完整提交，例如 `git+https://github.com/miniscale/dsh-leader-handoff.git#<40位提交哈希>`，不再从上游 npm 包覆盖本维护版。
+- DSH 只有将 Git 来源固定到完整提交，才允许安全回退式 Git 更新；修改 `repository` 元数据本身不会改变已安装依赖来源。更新时仍需选定经过验证的新提交和更高的维护版版本。
+- 原作者仓库仅用于下述上游同步，不是本维护版的直接安装或更新来源。`dsh-leader` 为独立插件，安装来源不随本包更改。
+
 本地版恢复：在新克隆的仓库根目录用 Node.js 22+ 执行 `npm ci --ignore-scripts`。确认 DSH 当前配置已安装 dsh-leader（验证版本 0.7.3），停用原版交接插件，再从插件管理器添加本地仓库目录。请保留该目录。
 
 回归测试：执行 `npm test`。如果环境变量 `DSH_PROFILE_DIR` 未设置，使用锁定的开发依赖；否则使用当前配置的 Leader。测试使用临时状态目录和模拟会话，不创建真实交接。
@@ -13,9 +19,9 @@
 - GitHub Actions 每 6 小时检查一次上游 `BlueOcean3214/dsh-handoff-session` 的 `main`，也可在 Actions 中手动运行。首次基线为 0.12.6 的 `1bb65983bd91a848d7b38de9fb976544180d8e78`。
 - 按主线提交顺序逐条进行三方应用，保留本地改动；只同步首个冲突之前的连续提交，绝不跳过冲突继续应用后续依赖提交。上游重写历史同样停止。
 - 自动范围：核心 Host/Client、说明、现有语言文件、图标与截图。保留本地包身份、依赖、配置和自动化；仅上游包版本号变化可忽略，依赖/清单功能变化、配置或未知新文件必须人工审核。上游发布笔记、市场索引和上游锁文件不导入；每次省略项写进报告。
-- 在隔离副本安装锁定依赖（禁用安装脚本），运行语法与 Leader 继承回归；通过后才快进推送私库 `main`。验证作业无写入令牌，发布作业不运行上游代码，也不强制推送。
+- 在隔离副本安装锁定依赖（禁用安装脚本），运行语法与 Leader 继承回归；通过后才快进推送维护仓库 `main`。验证作业无写入令牌，发布作业不运行上游代码，也不强制推送。
 - 冲突或测试失败会使 Actions 标红；报告保留 14 天。修复时人工合并并测试受阻提交，再把 `.upstream-sync.json` 的 `commit` 更新为最后一个已确认处理的上游提交；不要未经审核移动游标。
-- **只更新 GitHub 私库，不自动拉取或热加载这台机器正在运行的插件。** 本机应用更新前先确认插件仓库干净，再 `git pull --ff-only`，复测并通过插件管理器重新加载。
+- **只更新 GitHub 维护仓库，不自动拉取或热加载这台机器正在运行的插件。** Git 安装通过插件管理器选择已验证的新版本与完整提交更新；本地链接安装先确认仓库干净，再 `git pull --ff-only`，复测并通过插件管理器重新加载。
 
 同步引擎测试：`python -B -m unittest discover -s tools/tests -p "test_*.py" -v`。干运行：在干净仓库执行 `python tools/sync_upstream.py prepare --output <不存在的临时目录>`，只生成候选和报告，不推送。
 

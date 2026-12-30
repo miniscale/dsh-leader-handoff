@@ -56,11 +56,11 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/BlueOcean3214/dsh-handoff-session.git"
+    "url": "git+https://github.com/miniscale/dsh-leader-handoff.git"
   },
-  "homepage": "https://github.com/BlueOcean3214/dsh-handoff-session#readme",
+  "homepage": "https://github.com/miniscale/dsh-leader-handoff#readme",
   "bugs": {
-    "url": "https://github.com/BlueOcean3214/dsh-handoff-session/issues"
+    "url": "https://github.com/miniscale/dsh-leader-handoff/issues"
   },
   "dependencies": {
     "@deepseek-ai/schemastery": "3.19.0"
